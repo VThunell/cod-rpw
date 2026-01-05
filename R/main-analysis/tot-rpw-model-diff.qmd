@@ -52,6 +52,8 @@ theme_set(theme_sleek())
 
 # Set path
 home <- here::here()
+#setwd('/Users/vitl0001/gitProjects/cod-rpw')
+
 ```
 
 
@@ -63,6 +65,7 @@ home <- here::here()
 #| cache: false
 
 df <- readRDS(paste0(home, "/data/stomach/stom_env_v2.rds"))
+#df <- readRDS("/data/stomach/stom_env_v2.rds")
 
 glimpse(df)
 ```
@@ -151,6 +154,7 @@ rpwpg_fit <-
 )
 time - Sys.time()
 ```
+
 ```{r}
 sanity(rpwpg_fit)
 ```
