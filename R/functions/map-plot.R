@@ -23,8 +23,9 @@ swe_coast <- suppressWarnings(suppressMessages(
           c(xmin = xmin, ymin = ymin, xmax = xmax, ymax = ymax))))
 
 # Transform our map into UTM 33 coordinates, which is the equal-area projection we fit in:
+utm_zone34 <- 32634
 utm_zone33 <- 32633
-swe_coast_proj <- sf::st_transform(swe_coast, crs = utm_zone33)
+swe_coast_proj <- sf::st_transform(swe_coast, crs = utm_zone34)
 
 # Define plotting theme for facet_wrap map with years
 theme_facet_map <- function(base_size = 11, base_family = "") {
