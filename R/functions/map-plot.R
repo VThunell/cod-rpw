@@ -42,7 +42,7 @@ theme_facet_map <- function(base_size = 11, base_family = "") {
 }
 
 # Make default base map plot
-xmin2 <- -10000
+xmin2 <- 0000
 xmax2 <- 520000
 
 xrange <- xmax2 - xmin2

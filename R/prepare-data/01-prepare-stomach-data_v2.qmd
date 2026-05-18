@@ -41,7 +41,7 @@ if(length(setdiff(pkgs, rownames(installed.packages()))) > 0){
 invisible(lapply(pkgs, library, character.only = T))
 
 # Source code for map plots
-devtools::source_url("https://raw.githubusercontent.com/VThunell/Lammska_cod-fr/main/R/functions/map-plot.R")
+devtools::source_url("https://raw.githubusercontent.com/VThunell/cod-rpw/refs/heads/main/R/functions/map-plot.R")
 
 options(ggplot2.continuous.colour = "viridis")
 
