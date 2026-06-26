@@ -138,8 +138,8 @@ bits_hh <- read_csv(paste0(home, "/data/survey/DATRAS_exchange/bits_hh.csv"))
 
 # North sea length-weight coefficients
 # a and bs for benthic species in the North sea: https://doi.org/10.1017/S0025315409991408
-NSab <- read_csv(paste0(home, "/data/stomach/length-weight-Robinson_2010.csv"))
-
+#NSab <- read_csv(paste0(home, "/data/stomach/length-weight-Robinson_2010_OLD.csv"))
+NSab <- read_delim(paste0(home, "/data/stomach/length-weight-Robinson_2010.csv"), delim = ";")
 ```
 
 ## 2. Prey taxonomic summary and length-weight coefficients for all cod stomach prey
@@ -416,117 +416,114 @@ preyTaxamatch <- readRDS(paste0(home, "/data/stomach/preyTaxamatch.rds"))
 length-weight relationships retrived from and [Fishbase](https://www.fishbase.se/) using [rfishbase](10.32614/CRAN.package.rfishbase).
 ```{r lw coeffs}
 
-# # Using NSab where coefficients are for length in mm while fishbase is for cm. We´ll correct for this below
-# preyTaxamatch_Invert <- preyTaxamatch %>%
-#   filter(!phylum == "Chordata",
-#          !is.na(scientificname)
-#          ) %>%
-#   stringdist_left_join(NSab %>% dplyr::select("Species", "a", "b"), by = c(scientificname = "Species")) %>%
-#   mutate(abTaxlevel = if_else(is.na(a), NA, "species"))
-# 
-# # get mean a and b per order
-# NSab_order <- NSab %>% summarise(a = mean(a),  b = mean(b),
-#                   .by = c(Order))
-# 
-# preyTaxamatch_Invert2 <- preyTaxamatch_Invert %>%
-#   filter(is.na(a)) %>% dplyr::select(-a,-b) %>%
-#   left_join(NSab_order %>% dplyr::select("Order", "a", "b"), join_by("order"=="Order")) %>%
-#   mutate(abTaxlevel = if_else(is.na(a), NA, "order")) %>%
-#   bind_rows(preyTaxamatch_Invert %>% filter(!is.na(a)))
-# 
-# # still more than half of a and bs missing...
-# preyTaxamatch_Invert2 %>% filter(is.na(a))
-# 
-# # use class instead of order
-# NSab_class <- NSab %>% summarise(a = mean(a),  b = mean(b),
-#                   .by = c(Class))
-# 
-# preyTaxamatch_Invert3 <- preyTaxamatch_Invert2 %>%
-#   filter(is.na(a)) %>% dplyr::select(-a,-b) %>%
-#   left_join(NSab_class %>% dplyr::select("Class", "a", "b"), join_by("class"=="Class")) %>%
-#    mutate(abTaxlevel = if_else(is.na(a), NA, "class")) %>%
-#   bind_rows(preyTaxamatch_Invert2 %>% filter(!is.na(a)))
-# 
-# # still lots (122) missing, but many classes are maybe not length-weight realtionship applicable, such as malcostraca, bivalvia and some other molluscs?
-# preyTaxamatch_Invert3 %>% filter(is.na(a))
-# 
-# # use phylum instead of class
-# NSab_phylum <- NSab %>% summarise(a = mean(a),  b = mean(b),
-#                   .by = c(Phylum))
-# 
-# preyTaxamatch_Invert4 <- preyTaxamatch_Invert3 %>%
-#   filter(is.na(a)) %>% dplyr::select(-a,-b) %>%
-#   left_join(NSab_phylum %>% dplyr::select("Phylum", "a", "b"), join_by("phylum"=="Phylum")) %>%
-#   mutate(abTaxlevel = if_else(is.na(a), NA, "phylum")) %>%
-#   bind_rows(preyTaxamatch_Invert3 %>% filter(!is.na(a)))
-# 
-# # still some missing
-# preyTaxamatch_Invert4 %>% filter(is.na(a))
-# # Ok, thats enough, ever tried to messure a Priapulid?
-# 
-# # The NSabs are fitted for animals meassured in mm which they are not for fishbase (FSab),
-# preyTaxamatch_Invert4 <- preyTaxamatch_Invert4 %>%
-#   mutate(a = a*(1/10)^b) # rescale since a and b are estimated in mm following the rule (ab)^c = a^c*b^c a so that we can break out 1/10 (mm to cm) and add it to the a scalar
-# 
-# # Now Chordates (i.e. fish) by using package rfishbase
-# #length_weight("Gadus morhua")
-# #as the rfishbase function length_weight returns multimple observations, we have to make a function # that both gets and summarises those
-# getabsChord <- function(nam, ind)  {
-# 
-#   lwab = length_weight(nam) %>%
-#     filter(Type == "TL") %>% # filter out total length measurements
-#     summarise(a = mean(a), b = mean(b))
-# 
-#   bind_cols(preyTaxamatch_Chord[ind,], lwab)
-# }
-# 
-# # then we can map that function with a furrr::future to improve speed as length_weight takes a while to run
-# preyTaxamatch_Chord <- preyTaxamatch %>% filter(phylum == "Chordata")
-# 
-# plan(multisession, workers = 3) # saves 40% time in a small test
-# preyTaxamatch_Chord <- preyTaxamatch_Chord %>%
-#   pull(valid_name) %>%
-#  future_imap(\(x, idx) getabsChord(x, idx), .options = furrr_options(seed = T)) %>%
-#  list_rbind()
-# plan(sequential)
-# 
-# preyTaxamatch_Chord <- preyTaxamatch_Chord %>%
-#  mutate(abTaxlevel = if_else(is.na(a), NA, "species"))
-# 
-# # lots of as and bs missing
-# preyTaxamatch_Chord %>% filter(is.na(a))
-# 
-# # use family instead of genus
-# FBab_family <- preyTaxamatch_Chord %>%
-#   filter(!is.na(a)) %>%
-#   summarise(a = mean(a),  b = mean(b), .by = c(family))
-# 
-# preyTaxamatch_Chord2 <- preyTaxamatch_Chord %>%
-#   filter(is.na(a)) %>%
-#   dplyr::select(-a,-b) %>%
-#   left_join(FBab_family %>% dplyr::select("family", "a", "b")) %>%
-#   mutate(abTaxlevel = if_else(is.na(a), NA, "family")) %>%
-#   bind_rows(preyTaxamatch_Chord %>% filter(!is.na(a)))
-# 
-# # left over fish and tunicates
-# preyTaxamatch_Chord2 %>% filter(is.na(a))
-# 
-# # lets use mean a and b for the chordates for these
-# cho_meanab <- preyTaxamatch_Chord2 %>%
-#   summarise(mean_a = mean(a, na.rm=TRUE), mean_b = mean(b, na.rm=TRUE))
-# 
-# preyTaxamatch_Chord2 <- preyTaxamatch_Chord2 %>%
-#   mutate(a = if_else(is.na(a), cho_meanab$mean_a, a),
-#          b = if_else(is.na(b), cho_meanab$mean_b, b))
-# 
-# # Join in join in invertebrates
-# preyTaxamatch_LW <- preyTaxamatch_Chord2 %>%
-#   bind_rows(preyTaxamatch_Invert4 %>% dplyr::select(-Species))
-# 
-# preyTaxamatch_LW %>%
-#   summarise(meana = mean(a, na.rm = TRUE), by = abTaxlevel)
-# 
-# saveRDS(preyTaxamatch_LW, paste0(home, "/data/stomach/preyTaxamatch_LW.rds"))
+# Using NSab where coefficients are for length in mm while fishbase is for cm. We´ll correct for this below
+preyTaxamatch_Invert <- preyTaxamatch %>%
+  filter(!phylum == "Chordata",
+         !is.na(scientificname)
+         ) %>%
+  stringdist_left_join(NSab %>% dplyr::select("Species", "a", "b"), by = c(scientificname = "Species")) %>%
+  mutate(abTaxlevel = if_else(is.na(a), NA, "species"))
+
+# get mean a and b per order
+NSab_order <- NSab %>% summarise(a = mean(a),  b = mean(b),
+                  .by = c(Order))
+
+preyTaxamatch_Invert2 <- preyTaxamatch_Invert %>%
+  filter(is.na(a)) %>% dplyr::select(-a,-b) %>%
+  left_join(NSab_order %>% dplyr::select("Order", "a", "b"), join_by("order"=="Order")) %>%
+  mutate(abTaxlevel = if_else(is.na(a), NA, "order")) %>%
+  bind_rows(preyTaxamatch_Invert %>% filter(!is.na(a)))
+
+# still more than half of a and bs missing...
+preyTaxamatch_Invert2 %>% filter(is.na(a))
+
+# use class instead of order
+NSab_class <- NSab %>% summarise(a = mean(a),  b = mean(b),
+                  .by = c(Class))
+
+preyTaxamatch_Invert3 <- preyTaxamatch_Invert2 %>%
+  filter(is.na(a)) %>% dplyr::select(-a,-b) %>%
+  left_join(NSab_class %>% dplyr::select("Class", "a", "b"), join_by("class"=="Class")) %>%
+   mutate(abTaxlevel = if_else(is.na(a), NA, "class")) %>%
+  bind_rows(preyTaxamatch_Invert2 %>% filter(!is.na(a)))
+
+# still lots (122) missing, but many classes are maybe not length-weight realtionship applicable, such as malcostraca, bivalvia and some other molluscs?
+preyTaxamatch_Invert3 %>% filter(is.na(a))
+
+# use phylum instead of class
+NSab_phylum <- NSab %>% summarise(a = mean(a),  b = mean(b),
+                  .by = c(Phylum))
+
+preyTaxamatch_Invert4 <- preyTaxamatch_Invert3 %>%
+  filter(is.na(a)) %>% dplyr::select(-a,-b) %>%
+  left_join(NSab_phylum %>% dplyr::select("Phylum", "a", "b"), join_by("phylum"=="Phylum")) %>%
+  mutate(abTaxlevel = if_else(is.na(a), NA, "phylum")) %>%
+  bind_rows(preyTaxamatch_Invert3 %>% filter(!is.na(a)))
+
+# still some missing
+preyTaxamatch_Invert4 %>% filter(is.na(a))
+# Ok, thats enough, ever tried to messure a Priapulid?
+
+# The NSabs are fitted using log(w) ~ log(l) with length in mm, chnage to a*L_cm^b to align with fishbase
+preyTaxamatch_Invert4 <- preyTaxamatch_Invert4 %>%
+  mutate(a = 10^a, ## from log10 to normal scale
+         a = a*10^b) # rescale a from mm to cm
+
+# Fishbase (fb)
+preyTaxamatch_Chord <- preyTaxamatch %>% filter(phylum == "Chordata")
+# download the complete length-weight table and taxa info from fb
+fb_lws <- fb_tbl("poplw")
+taxa_fb <- load_taxa() %>% select(SpecCode, Species, Genus, Family)
+
+# join and summarise a and b:s
+lw <- fb_lws %>%
+  select(SpecCode, LengthMin, LengthMax, Type, a, b) %>%
+  left_join(taxa_fb, by = "SpecCode") %>%
+  filter(!is.na(a) & !is.na(b),
+         Type == "TL") %>% # filter out total length measurements
+  summarise(a = mean(a), b = mean(b), .by = "Species")
+
+# join in to cod stomach species in preyTaxamatch
+preyTaxamatch_Chord2 <- preyTaxamatch_Chord %>%
+  left_join(lw, join_by(valid_name == Species))
+
+preyTaxamatch_Chord3 <- preyTaxamatch_Chord2 %>%
+ mutate(abTaxlevel = if_else(is.na(a), NA, "species"))
+
+# lots of as and bs missing
+preyTaxamatch_Chord3 %>% filter(is.na(a))
+
+# use family instead of genus
+FBab_family <- preyTaxamatch_Chord3 %>%
+  filter(!is.na(a)) %>%
+  summarise(a = mean(a),  b = mean(b), .by = c(family))
+
+preyTaxamatch_Chord4 <- preyTaxamatch_Chord3 %>%
+  filter(is.na(a)) %>%
+  dplyr::select(-a,-b) %>%
+  left_join(FBab_family %>% dplyr::select("family", "a", "b")) %>%
+  mutate(abTaxlevel = if_else(is.na(a), NA, "family")) %>%
+  bind_rows(preyTaxamatch_Chord3 %>% filter(!is.na(a)))
+
+# left over fish and tunicates
+preyTaxamatch_Chord4 %>% filter(is.na(a))
+
+# lets use mean a and b for the chordates for these
+cho_meanab <- preyTaxamatch_Chord4 %>%
+  summarise(mean_a = mean(a, na.rm=TRUE), mean_b = mean(b, na.rm=TRUE))
+
+preyTaxamatch_Chord5 <- preyTaxamatch_Chord4 %>%
+  mutate(a = if_else(is.na(a), cho_meanab$mean_a, a),
+         b = if_else(is.na(b), cho_meanab$mean_b, b))
+
+# Join in join in invertebrates
+preyTaxamatch_LW <- preyTaxamatch_Chord5 %>%
+  bind_rows(preyTaxamatch_Invert4 %>% dplyr::select(-Species))
+
+preyTaxamatch_LW %>%
+  summarise(meana = mean(a, na.rm = TRUE), .by = "abTaxlevel")
+
+saveRDS(preyTaxamatch_LW, paste0(home, "/data/stomach/preyTaxamatch_LW.rds"))
 preyTaxamatch_LW <- readRDS(paste0(home, "/data/stomach/preyTaxamatch_LW.rds"))
 
 preyTaxamatch_LW %>%
@@ -1063,7 +1060,7 @@ old_db_preyTaxamatch_LW <- preyTaxamatch_LW %>%
 missing_db4 %>%
   filter(is.na(Prey_LatinName)) %>% 
   filter(prey_length > 0 | prey_weight > 0) %>% 
-  summarise(fix = unique(Stomach_Item))
+  distinct(Stomach_Item)
 
 # where we lack latin name and there is a stomach item, use stomach item as latin name
 missing_db5 <- missing_db4 %>%
