@@ -144,88 +144,52 @@ df_long %>%
 ### Make areal domain
 ```{r}
 #ices_rects <- read_sf("/vsizip//vsicurl/https://gis.ices.dk/shapefiles/ICES_rectangles.zip")
-ices_rect <- st_read(paste0(home, "/data/survey/ICES_StatRec_mapto_ICES_Areas/StatRec_map_Areas_Full_20170124.shp")) #%>%
-  # st_as_sf() %>%
-  # st_transform(crs = 32634)
+ices_rect <- st_read(paste0(home, "/data/survey/ICES_StatRec_mapto_ICES_Areas/StatRec_map_Areas_Full_20170124.shp")) 
+
 ices_rect_mod <- filter(ices_rect, ICESNAME %in% unique(df_long$ices_rect))
 
+plot_map +
+  geom_sf(data=ices_rect_mod, fill = NA) +
+  geom_sf(data=df_long %>% st_as_sf(coords = c("lon","lat"),crs = 4326), size = 0.2)
+  
 # CAR domain
 car_domain <- make_areal_domain(ices_rect_mod, id_column = "ICESNAME", space_column = "ICES")
-
-df_long_boundary %>%
-ggplot()+
-  geom_sf()
-# create and clip a grid with 25 cells by 20 cells
-# areal_grid <- st_make_grid(
-#   df_long_boundary,
-#   n = c(25L, 20L),
-#   square = TRUE
-# )
-areal_grid <- st_intersection(shape, df_long_boundary)
-if (any(st_geometry_type(areal_grid) == "GEOMETRYCOLLECTION")) {
-  areal_grid <- st_collection_extract(areal_grid, "POLYGON")
-}
-areal_grid %>%
-ggplot()+
-  geom_sf()
-
-areal_grid <- st_sf(geometry = areal_grid)
-
-# add stable IDs and grid-cell centre coordinates
-cell_centres <- st_coordinates(st_centroid(st_geometry(areal_grid)))
-areal_grid$X <- cell_centres[, 1L]
-areal_grid$Y <- cell_centres[, 2L]
-areal_grid$cell_id <- sprintf("cell_%03d", seq_len(nrow(areal_grid)))
-
-# create the areal domain for sdmTMB
-areal_domain <- make_areal_domain(areal_grid, id_column = "cell_id")
-
-plot_map +
-  geom_sf(data=ices_rect, fill = NA) +
-  geom_sf(data=df_long_points, fill = NA) 
-  geom_point(data = , aes(X, Y), alpha = 0.2) 
-
-ggplot()+
-  geom_sf(data=areal_grid, fill = NA) +
-  geom_point(data = df_long_points, aes(lon, lat), alpha = 0.2) 
+df_long$ICESNAME <- df_long$ices_rect
 ```
 
 ### Fit
 ```{r}
-df_long$ICESNAME <- df_long$ices_rect
+
 # missing years
 my <- min(df_long$year):max(df_long$year)
 missing_years <- my[!my %in% unique(df_long$year)]
 
 system.time(
-carmod_full<-
-  sdmTMB(
-  data = df_long,
-  mesh = areal_domain,
-    formula = value ~ 0 +
-    prey_group_f +
-    s(pred_length_sc, year_sc, by = prey_group_f, k = 20) +
-    s(doy_sc, bs = "cc", k = 6) + #TEST utan k, SESNISTIVITY Test??
-    depth_sc +
-    sal_sc +
-    temp_sc +
-    oxy_sc,
-  time = "year",
-  extra_time = missing_years,
-  spatial_model = "car",
-  spatial = "off",
-  spatiotemporal = "iid",
-  spatial_varying = ~ 0 + prey_group_f,
-  family = delta_lognormal(type = "poisson-link")
+  carmod_full<-
+    sdmTMB(
+      data = df_long,
+      mesh = areal_domain,
+        formula = value ~ 0 +
+        prey_group_f +
+        s(pred_length_sc, year_sc, by = prey_group_f, k = 20) +
+        s(doy_sc, bs = "cc", k = 6) + #TEST utan k, SESNISTIVITY Test??
+        depth_sc +
+        sal_sc +
+        temp_sc +
+        oxy_sc,
+      time = "year",
+      extra_time = missing_years,
+      spatial_model = "car",
+      spatial = "off",
+      spatiotemporal = "iid",
+      spatial_varying = ~ 0 + prey_group_f,
+      family = delta_lognormal(type = "poisson-link"))
 ) # -20.82188 mins
 
+sanity(carmod_full) #Smoother fixed effect matrix names could not be retrieved.)...)
+AIC(carmod_full)# mod1 -442709.9
 
-sanity(carmod_full) # no warnings (but Warning :longer argument not a multiple of length of shorter
-# #Smoother fixed effect matrix names could not be retrieved.)...)
-AIC(carmod_full) #-455073.2
-tidy(carmod_full, effects = "ran_pars" )
-#carmod_full
-saveRDS(carmod_full, file = paste0(home, "/R/main-analysis/rpw-pg_mod_full_",Sys.Date(),".rds"))
+#saveRDS(carmod_full, file = paste0(home, "/R/main-analysis/rpw-pg_mod_full_",Sys.Date(),".rds"))
 #carmod_full <- readRDS(file = paste0(home, "/R/main-analysis/rpw-pg_mod_full_2026-06-27.rds"))
 
 ```
@@ -280,8 +244,8 @@ ran.pars + fix.pars + plot_layout(axis_titles = 'collect')
 
 ```{r}
 nd.pg.length <- 
-  expand.grid("pred_length_sc" = seq(min(mod_full$data$pred_length_sc),
-                                     max(mod_full$data$pred_length_sc),
+  expand.grid("pred_length_sc" = seq(min(carmod_full$data$pred_length_sc),
+                                     max(carmod_full$data$pred_length_sc),
                                      length.out = 50), 
               "prey_group_f" = levels(df_long$prey_group_f)) %>%
   mutate(year_sc = 0,
@@ -292,7 +256,7 @@ nd.pg.length <-
          temp_sc = 0,
          oxy_sc = 0)
 
-predict.pg.length <- predict(mod_full, newdata = nd.pg.length, re_form = NA, se_fit = TRUE) 
+predict.pg.length <- predict(carmod_full, newdata = nd.pg.length, re_form = NA, se_fit = TRUE) 
 
 predict.pg.length <- predict.pg.length %>%
   mutate(p.rpw = exp(est)) %>%
@@ -334,7 +298,7 @@ nd.pg.year <- expand.grid("year_sc" = seq(min(df_long$year_sc),
          temp_sc = 0)
 
 # for the poisson link, the estimate (est) is the sum of the pres/abs and continuous model
-predict.pg.year = predict(mod_full, newdata = nd.pg.year, re_form = NA, se_fit = TRUE)
+predict.pg.year = predict(carmod_full, newdata = nd.pg.year, re_form = NA, se_fit = TRUE)
 
 predict.pg.year <- predict.pg.year %>%
   mutate(p.rpw = exp(est)) %>%
