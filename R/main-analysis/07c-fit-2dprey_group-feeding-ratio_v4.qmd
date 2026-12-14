@@ -77,7 +77,7 @@ df <- readRDS(paste0(home, "/data/stomach/stom_env_v2.rds")) %>%
 # 
 # glimpse(df)
 
-pred_grid <- readRDS(paste0(home, "/data/clean/pred_grid.rds"))
+pred_grid <- readRDS(paste0(home, "/data/pred_grid.rds"))
 # pred_grid <- bind_rows(readRDS(paste0(home, "/data/clean/pred_grid_(1_2).rds")),
 #                        readRDS(paste0(home, "/data/clean/pred_grid_(2_2).rds")))
 # pred_grid <- bind_rows(read_csv(paste0(home, "/data/clean/pred_grid_(1_2)_max.csv")),
@@ -109,12 +109,13 @@ df_tot <- df %>%
 ## Long format 
 ```{r}
 df_long <- df_tot %>%
+  mutate(ind_id = row_number()) %>%
   pivot_longer(cols = starts_with("rpw") & !contains("tot"),  values_to = "value", names_to = "prey_group") %>%
-  filter(!prey_group == "fr_other") %>% # needed to avoid ln_smooth_sigma too large and also not of interest and small
+  filter(!prey_group == "rpw_other") %>% # needed to avoid ln_smooth_sigma too large and also not of interest and small
   mutate(prey_group_f = as.factor(prey_group),
          #val_cube = value^(1/3),
          year_sc = (year - mean(year))/sd(year)) %>%
-  dplyr::select(prey_group_f, prey_group, value, lat, lon, X, Y, year_sc, year, pred_length_sc, pred_length, doy_sc, depth_sc, sal_sc, temp_sc, oxy_sc)
+  dplyr::select(prey_group_f, prey_group, value, lat, lon, X, Y, year_sc, year, pred_length_sc, pred_length, doy_sc, depth_sc, sal_sc, temp_sc, oxy_sc, ind_id)
 
 str(df_long)
 
@@ -142,7 +143,6 @@ df_long %>%
 ```{r Run and check env model}
 # df_long_env_s <- df_long_env %>%
 #   slice_sample(n = 200000)
-
 #make mesh
 mesh_long <- make_mesh(df_long, c("X", "Y"), cutoff = 15)
 plot(mesh_long)
@@ -151,14 +151,14 @@ plot(mesh_long)
 my <- min(df_long$year):max(df_long$year)
 missing_years <- my[!my %in% unique(df_long$year)]
 
-rm(plot_map,plot_map_fc,plot_map_labels,plot_map_labels_fc,Mod_g,Mod_l,df,swe_coast,swe_coast_proj,res_g,res_l,map_data)
+rm(plot_map,plot_map_fc,plot_map_labels,plot_map_labels_fc,df,swe_coast,swe_coast_proj,map_data)
 
 time <- Sys.time()
 mod_full<-
   sdmTMB(
   data = df_long,
   mesh = mesh_long,
-  formula = value ~
+    formula = value ~ 0 +
     prey_group_f +
     s(pred_length_sc, year_sc, by = prey_group_f, k = 20) +
     s(doy_sc, bs = "cc", k = 6) +
@@ -177,7 +177,7 @@ time - Sys.time() #-1.240611 hours
 
 sanity(mod_full) # no warnings (but Warning :longer argument not a multiple of length of shorter
 #Smoother fixed effect matrix names could not be retrieved.)...)
-AIC(mod_full) # 459711.6
+AIC(mod_full) #-455073.2
 
 # mesh_long <- make_mesh(df_long, c("X", "Y"), cutoff = 10)
 # 
@@ -238,11 +238,13 @@ AIC(mod_full) # 459711.6
 # AIC(mod_full3) # -461370.8
 # #higher cutoff (15 instead of 10)  and higher k (20 instead of 15)
 # # first mod_full is best
-
-saveRDS(mod_full, file = paste0(home, "/R/main-analysis/rpw-pg_mod_full_",Sys.Date(),".rds"))
+summary(mod_full)
+#saveRDS(mod_full, file = paste0(home, "/R/main-analysis/rpw-pg_mod_full_",Sys.Date(),".rds"))
 ```
+
 # Coefficient estimates
 ```{r coeff est}
+mod_full <- readRDS(file = paste0(home, "/R/main-analysis/rpw-pg_mod_full_2026-06-08.rds"))
 
 tidy(mod_full) %>%
   ggplot(aes(estimate, factor(term))) +
@@ -252,27 +254,27 @@ tidy(mod_full) %>%
   labs(y = "Estimate", x = "Standardized coefficient")
 
 # Binomial model (1)
-# Extract random and fixed coefficients from the full model and continous part
-mfull_est1 <- 
-  bind_rows(tidy(mod_full, effects = "ran_par", model = 1, conf.int = TRUE) %>% 
-              filter(term %in% c("sigma_O", "sigma_E")), 
-            tidy(mod_full, effects = "fixed", model = 1, conf.int = TRUE)  %>%
-              filter(!grepl('year', term))) %>%
-  mutate(term = factor(term),
-         model = "binomial",
-         # Sort the terms so random effects are at the top
-         term2 = ifelse(term %in% c("sigma_E", "sigma_O"), 2, 1),)
-
-# Lognormal model (2)
-mfull_est2 <- 
-  bind_rows(tidy(mod_full, effects = "ran_par", model = 2, conf.int = TRUE) %>%
-              filter(term %in% c("sigma_O", "sigma_E")),
-            tidy(mod_full, effects = "fixed", model = 2, conf.int = TRUE)  %>%
-              filter(!grepl('year', term))) %>%
-  mutate(term = factor(term),
-         model = "lognormal",
-         # Sort the terms so that random effects are at the top...   
-         term2 = ifelse(term %in% c("sigma_E", "sigma_O"), 2, 1))
+# # Extract random and fixed coefficients from the full model and continous part
+# mfull_est1 <- 
+#   bind_rows(tidy(mod_full, effects = "ran_par", model = 1, conf.int = TRUE) %>% 
+#               filter(term %in% c("sigma_O", "sigma_E")), 
+#             tidy(mod_full, effects = "fixed", model = 1, conf.int = TRUE)  %>%
+#               filter(!grepl('year', term))) %>%
+#   mutate(term = factor(term),
+#          model = "binomial",
+#          # Sort the terms so random effects are at the top
+#          term2 = ifelse(term %in% c("sigma_E", "sigma_O"), 2, 1),)
+# 
+# # Lognormal model (2)
+# mfull_est2 <- 
+#   bind_rows(tidy(mod_full, effects = "ran_par", model = 2, conf.int = TRUE) %>%
+#               filter(term %in% c("sigma_O", "sigma_E")),
+#             tidy(mod_full, effects = "fixed", model = 2, conf.int = TRUE)  %>%
+#               filter(!grepl('year', term))) %>%
+#   mutate(term = factor(term),
+#          model = "lognormal",
+#          # Sort the terms so that random effects are at the top...   
+#          term2 = ifelse(term %in% c("sigma_E", "sigma_O"), 2, 1))
 
 p_coeff_pg <- bind_rows(mfull_est1, mfull_est2) %>%
   ggplot(aes( estimate, reorder(term, term2), color = model)) +
@@ -281,46 +283,140 @@ p_coeff_pg <- bind_rows(mfull_est1, mfull_est2) %>%
   geom_point(size = 2.5) +
   labs(y = "Estimate", x = "Standardized coefficient")
 ```
-# Total feeding over time
+
+## Overall EBC diet 
+
 ```{r}
-nd.rpw.tot <- 
-  expand.grid("pred_length_sc" = df_q |> 
-                filter(pred_length %in% c(15,25,45)) |>
-                distinct(pred_length_sc) |> pull(pred_length_sc) %>%
-                         round(3),
-              "year" = seq(min(df_q$year), max(df_q$year),
-                           by = 1)) %>%
-  mutate(depth_sc = 0,
-         #year = 1993,
+nd.pg.length <- 
+  expand.grid("pred_length_sc" = seq(min(mod_full$data$pred_length_sc),
+                                     max(mod_full$data$pred_length_sc),
+                                     length.out = 50), 
+              "prey_group_f" = levels(df_long$prey_group_f)) %>%
+  mutate(year_sc = 0,
+         year = 1993,
          doy_sc = 0,
          depth_sc = 0,
          sal_sc = 0,
          temp_sc = 0,
          oxy_sc = 0)
 
-pred.rpw.tot <- predict(mod_full, newdata = nd.rpw.tot, re_form = NA)
+nd.pg.length <- predict(mod_full, newdata = nd.rpw.tot, re_form = NA) #, se_fit = TRUE) not working - model too big!!
 
-pred.rpw.totb <- pred.rpw.tot %>%
-  mutate(pred = exp(est)) %>%
+nd.pg.length <- nd.pg.length %>%
+  mutate(p.rpw = exp(est)) %>%
+  mutate(norm = p.rpw/max(p.rpw),  .by = prey_group_f)
+  
+nd.pg.length %>%
+  mutate(pred_length = round(pred_length_sc*sd(df_long$pred_length) + mean(df_long$pred_length))) %>%
+  ggplot(aes(pred_length, p.rpw, color = factor(prey_group_f))) +
+  geom_line() 
+  
+```
+# Group / Total RPW over time
+```{r}
+nd.rpw.tot <- 
+  expand.grid("pred_length_sc" = df_long %>% 
+                filter(pred_length %in% c(15,25,45)) %>%
+                distinct(pred_length_sc) %>% pull(pred_length_sc) %>%
+                         round(3),
+              #"year" = seq(min(df_long$year), max(df_long$year),
+              #             by = 1), # REMOVE ?? ASK MAX
+              "prey_group_f" = levels(df_long$prey_group_f),
+              "year_sc" = seq(min(df_long$year_sc),
+                                        max(df_long$year_sc),
+                                        length.out = length(unique(df_long$year)))) %>%
+  mutate(depth_sc = 0,
+         year = 1993,
+         doy_sc = 0,
+         depth_sc = 0,
+         sal_sc = 0,
+         temp_sc = 0,
+         oxy_sc = 0)
+
+predict.rpw.tot <- predict(mod_full, newdata = nd.rpw.tot, re_form = NA) #, se_fit = TRUE) not working - model too big!!
+
+predict.rpw.totb <- predict.rpw.tot %>%
+  mutate(p.rpw = exp(est)) %>%
   group_split(year_sc, pred_length_sc) %>%
-  map_dfr(~ add_row(.x, year_sc = first(.x$year_sc), pred_length_sc = first(.x$pred_length_sc), prey_group_f = "rpw_total", pred = sum(.x$pred))) %>%
-  mutate(norm = pred/max(pred),  .by = prey_group_f) |>
-  mutate(year = year_sc*sd(df_q$year) + mean(df_q$year),
-         pred_length = round(pred_length_sc*sd(df_q$pred_length) + mean(df_q$pred_length)))
-pred.rpw.totb |>
-  filter(prey_group_f == "rpw_total") |>
-  select(-prey_group_f) |>
-  mutate(model = "pg") |>
-  mutate(pred_length = round(pred_length_sc*sd(df_q$pred_length) + mean(df_q$pred_length))) |>
-  ggplot(aes(year, pred, color = model)) +
-  geom_line() +
+  map_dfr(~ add_row(.x, year_sc = first(.x$year_sc), pred_length_sc = first(.x$pred_length_sc), prey_group_f = "rpw_total", p.rpw = sum(.x$p.rpw))) %>%
+  mutate(norm = p.rpw/max(p.rpw),  .by = prey_group_f) %>%
+  mutate(year = year_sc*sd(df_long$year) + mean(df_long$year),
+         pred_length = round(pred_length_sc*sd(df_long$pred_length) + mean(df_long$pred_length)))
+
+predict.rpw.totb %>%
+  filter(prey_group_f == "rpw_total") %>%
+  select(-prey_group_f) %>%
+  mutate(model = "pg") %>%
+  #mutate(pred_length = round(pred_length_sc*sd(df_long$pred_length) + mean(df_long$pred_length))) %>%
+  ggplot(aes(year, norm, color = factor(pred_length))) +
+  geom_line() 
   facet_wrap(~pred_length)
 
+predict.rpw.totb %>%
+  #filter(prey_group_f == "rpw_total") %>%
+  #select(-prey_group_f) %>%
+  mutate(model = "pg") %>%
+  #mutate(pred_length = round(pred_length_sc*sd(df_long$pred_length) + mean(df_long$pred_length))) %>%
+  ggplot(aes(year, norm, color = factor(pred_length))) +
+  geom_line() +
+  facet_wrap(~prey_group_f)
 p_coeff_pg + p_coeff_tot + plot_layout(guides='collect')
 
 ```
 
-## Predict the length x time by prey group smooth
+# Yearly proportions and feeding ratio based on conditional effects
+
+```{r}
+nd.pg.year <- expand.grid("year_sc" = seq(min(df_long$year_sc),
+                                        max(df_long$year_sc),
+                                        length.out = length(unique(df_long$year))),
+                          #"year_" = min(df_long$year):max(df_long$year),
+                          "prey_group_f" = levels(df_long$prey_group_f)) %>%
+  mutate(depth_sc = 0,
+         year = 1993,
+         pred_length_sc = 0,
+         doy_sc = 0,
+         oxy_sc = 0,
+         sal_sc = 0,
+         temp_sc = 0)
+
+# for the poisson link, the estimate (est) is the sum of the pres/abs and continuous model
+predict.pg.year = predict(mod_full, newdata = nd.pg.year, re_form = NA)
+
+predict.pg.year <- predict.pg.year %>%
+  mutate(p.rpw = exp(est)) %>%
+  mutate(tot = sum(p.rpw), .by = year) %>%
+  mutate(prop = p.rpw / tot) %>%
+  # group_split(year_sc, pred_length_sc) %>%
+  # map_dfr(~ add_row(.x, year_sc = first(.x$year_sc), pred_length_sc = first(.x$pred_length_sc), prey_group_f = "rpw_total", p.rpw = sum(.x$p.rpw))) %>%
+  #mutate(norm = p.rpw/max(p.rpw), .by = prey_group_f) %>%
+  # mutate(tot = if_else(prey_group == "rpw_total", p.rpw, )),
+  #        prop = p.rpw / tot)) %>%
+  mutate(year = year_sc*sd(df_long$year) + mean(df_long$year),
+         pred_length = round(pred_length_sc*sd(df_long$pred_length) + mean(df_long$pred_length)))
+
+predict.pg.year %>%
+#   bind_cols(nd_pg_y, fit2=exp(pred$est) ) %>%
+#   mutate(tot = sum(fit2), .by = year) %>%
+#   mutate(prop = fit2 / tot)
+# pfr <-
+# nd_pg_y2 |>
+  ggplot() +
+  geom_line(aes(year, p.rpw, color = prey_group_f)) +
+  #geom_line(data = nd_pg_y2, aes(year, tot)) +
+  labs(y="Feeding ratio") +
+  NULL
+ 
+predict.pg.year %>%
+  ggplot(aes(year, prop, fill = prey_group_f)) +
+  geom_area() +
+#  geom_line() +
+  labs(y="Proportion")
+ 
+prop + pfr + plot_layout(guides = "collect")
+```
+
+## The smooth of length x time by prey group
 
 ```{r predict model}
 # predict on data
@@ -351,7 +447,7 @@ preds_fullb <- preds_full %>%
   mutate(predn = exp(est)) %>%
   group_split(year_sc, pred_length_sc) %>%
   map_dfr(~ add_row(.x, year_sc = first(.x$year_sc), pred_length_sc = first(.x$pred_length_sc), prey_group_f = "rpw_total", predn = sum(.x$predn))) %>%
-  mutate(norm = predn/max(predn), .by = prey_group_f) |>
+  mutate(norm = predn/max(predn), .by = prey_group_f) %>%
   mutate(year = year_sc*sd(df_tot$year) + mean(df_tot$year),
          length = pred_length_sc*sd(df_tot$pred_length) + mean(df_tot$pred_length))
 
@@ -361,7 +457,7 @@ preygroups <- c(
   rpw_spr = "Sprat",
   rpw_other_chords = "Other fish",
   rpw_other_inverts = "Other invertebrates",
-  rpw_tot = "Total"
+  rpw_total = "Total"
 )
 
 preds_fullb %>%
@@ -380,6 +476,7 @@ preds_fullb %>%
 #ggsave(paste0(home, "/figures/main/2d_year_predlength.pdf"), width = 25, height = 15, units = "cm")
 
 ```
+
 
 ## Predict from the large model object
 
@@ -472,7 +569,9 @@ ncells <- filter(nd_pred_grid, year == max(nd_pred_grid$year)) %>% nrow()
 # # index <- get_index(Pred_Mod, area = rep(1/ncells, nrow(Pred_Mod$data)), bias_correct = TRUE)
 ```
 
+## WHAT IS THIS?
 ```{r}
+
 nd_rpwpg <- expand.grid("pred_length_sc" = df_long %>%
                           filter(pred_length %in% c(15,25,45)) %>%
                           distinct(pred_length_sc) %>% pull(pred_length_sc) %>%
@@ -497,12 +596,12 @@ preds_pg <- predict(rpwpg_fit, newdata = nd_rpwpg, re_form = NA)
 Sys.time() - time
 
 preds_pg_b <- preds_pg %>%
-  mutate(pred = exp(est)) %>%
+  mutate(p.rpw = exp(est)) %>%
   group_split(year_sc, pred_length_sc) %>%
-  map_dfr(~ add_row(.x, year_sc = first(.x$year_sc), pred_length_sc = first(.x$pred_length_sc), prey_group_f = "rpw_total", pred = sum(.x$pred))) %>%
-  mutate(norm = pred/max(pred),  .by = prey_group_f) %>%
-  mutate(year = year_sc*sd(df_q$year) + mean(df_q$year),
-         pred_length = round(pred_length_sc*sd(df_q$pred_length) + mean(df_q$pred_length)))
+  map_dfr(~ add_row(.x, year_sc = first(.x$year_sc), pred_length_sc = first(.x$pred_length_sc), prey_group_f = "rpw_total", p.rpw = sum(.x$p.rpw))) %>%
+  mutate(norm = p.rpw/max(p.rpw),  .by = prey_group_f) %>%
+  mutate(year = year_sc*sd(df_long$year) + mean(df_long$year),
+         pred_length = round(pred_length_sc*sd(df_long$pred_length) + mean(df_long$pred_length)))
 
 preds_pg_b %>%
   ggplot(aes(year, norm, color = factor(pred_length))) +
@@ -512,10 +611,8 @@ preds_pg_b %>%
   coord_cartesian(expand = 0)
 ```
 
-
 ## Effects of predator length over time
-```{r predict plot 2d smooth}
-
+```{r}
 
 #pred2d = predict(Mod_2denv, re_form = NA)
 
@@ -783,7 +880,7 @@ nd_pred_grid <- pred_grid %>%
          oxy_sc = (oxy - mean(df_long_env$oxy))/sd(df_long_env$oxy),
          density_cod_sc = 0)
 
-# add prey groupd to pred grid
+# add prey grouped to predict grid
 nd_pred_grid <- replicate_df(nd_pred_grid, "prey_group_f",
                              unique(df_long_env$prey_group_f))
                              

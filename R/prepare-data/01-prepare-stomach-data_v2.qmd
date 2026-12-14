@@ -465,9 +465,18 @@ preyTaxamatch_Invert4 %>% filter(is.na(a))
 # Ok, thats enough, ever tried to messure a Priapulid?
 
 # The NSabs are fitted using log(w) ~ log(l) with length in mm, chnage to a*L_cm^b to align with fishbase
-preyTaxamatch_Invert4 <- preyTaxamatch_Invert4 %>%
+preyTaxamatch_Invert5 <- preyTaxamatch_Invert4 %>%
   mutate(a = 10^a, ## from log10 to normal scale
          a = a*10^b) # rescale a from mm to cm
+
+# some a:s are very high, in particular those with length measured as thorax width in Robinson et al. 2010
+preyTaxamatch_Invert5 %>%
+  filter(a > 1)
+
+# to avoid off weight ests we set large a:s = 0.01 and b = 3 (Hilborn ref) 
+preyTaxamatch_Invert6 <-preyTaxamatch_Invert5 %>%
+  mutate(a = ifelse(a > 2, 0.01, a),
+         b = ifelse(a > 2, 3, b))
 
 # Fishbase (fb)
 preyTaxamatch_Chord <- preyTaxamatch %>% filter(phylum == "Chordata")
@@ -518,10 +527,11 @@ preyTaxamatch_Chord5 <- preyTaxamatch_Chord4 %>%
 
 # Join in join in invertebrates
 preyTaxamatch_LW <- preyTaxamatch_Chord5 %>%
-  bind_rows(preyTaxamatch_Invert4 %>% dplyr::select(-Species))
+  bind_rows(preyTaxamatch_Invert6 %>% dplyr::select(-Species))
 
 preyTaxamatch_LW %>%
   summarise(meana = mean(a, na.rm = TRUE), .by = "abTaxlevel")
+
 
 saveRDS(preyTaxamatch_LW, paste0(home, "/data/stomach/preyTaxamatch_LW.rds"))
 preyTaxamatch_LW <- readRDS(paste0(home, "/data/stomach/preyTaxamatch_LW.rds"))

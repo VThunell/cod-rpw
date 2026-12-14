@@ -25,6 +25,7 @@ This script add enviromental information (depth and bottom oxygen, temperature a
 
 ## Load libraries
 
+
 ```{r lib}
 #| message: false
 
@@ -126,7 +127,10 @@ dat_env <- unique(dat |> pull(yearmonth)) |>
 # Many observations lie just outside the hincast_allyears raster extent causing NA values
 theNAs <- dat_env |> filter(is.na(oxy) | is.na(sal) | is.na(temp))
 theNAs |> summarise(n = n(), .by= year) |> arrange(year)
-theNAs |> summarise(sla = summary(lat), slo = summary(lon))# |> arrange(year)
+theNAs |> summarise(slai = min(lat),
+                    slaa = max(lat),
+                    sloi = min(lon),
+                    sloa = max(lon))
 
 plot_map_fc +
   geom_point(data = theNAs, aes(X*1000, Y*1000, color = depth), alpha = 0.5) +

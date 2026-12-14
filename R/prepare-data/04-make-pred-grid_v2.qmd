@@ -59,7 +59,7 @@ glimpse(d)
 
 
 ## Make the grid with depth
-First make a grid for the biomass data, then subset that based on the extend of the stomach data
+First make a grid for the biomass data, then subset that based on the extent of the stomach data
 
 ```{r make pred grid}
 
@@ -456,3 +456,4 @@ plot_map +
 ```{r save}
 saveRDS(pred_grid_done, file = paste0(home, "/data/pred_grid.rds"))
 ```
+
